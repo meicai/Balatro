@@ -1,18 +1,26 @@
 # 访问密码门（Cloudflare Pages Functions）
 
 本 fork 增加了边缘密码验证：**验证通过前，任何文件（包括游戏资源）都无法访问**。
-实现位于 `functions/_middleware.js`，由 Cloudflare Pages 在边缘节点执行，不是前端 JS 弹窗，无法通过查看源码或直接抓资源绕过。
+实现位于 `web/functions/_middleware.js`，由 Cloudflare Pages 在边缘节点执行，不是前端 JS 弹窗，无法通过查看源码或直接抓资源绕过。
+
+> 位置说明：本站把 **Root directory（高级设置 → 路径）设为 `/web`**，即项目根 = `web/`。
+> Pages Functions 要求 `/functions` 位于项目根，所以中间件放在 `web/functions/`（而不是仓库根的 `functions/`）。
 
 ## 部署步骤
 
 1. Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git，选择本仓库。
-2. 构建设置：
+2. 构建设置（新版 UI 字段）：
    - Framework preset：**None**
-   - Build command：**留空**
-   - Build output directory：**`web`**
-3. 部署前（或部署后在 Settings → Environment variables）为 **Production** 添加环境变量：
+   - 构建命令（Build command）：**`exit 0`**（静态站无需构建；官方建议用 `exit 0` 以启用 Pages Functions）
+   - 部署命令（Deploy command）：**留空**
+   - 预览命令（Preview command）：**留空**
+   - 高级设置 → 路径（Root directory / Path）：**`/web`**
+   - 使用 Cloudflare Access 保护：**关闭**（本站用自带密码门，无需再叠 Access）
+3. 部署后在 Settings → Variables and Secrets（环境变量）为 **Production** 添加：
    - 变量名：`SITE_PASSWORD`
    - 值：你的访问密码（自定义，不会出现在仓库和前端代码里）
+   - 添加后点 **Retry deployment / 重新部署** 使其生效（环境变量改动在下次部署生效）。
+   - 未配置密码时整站返回 503（fail-closed），不会裸奔，可放心先部署再补密码。
 4. 打开 `https://<项目名>.pages.dev`，输入密码即可进入；30 天内免重复输入。
 
 ## 行为说明
