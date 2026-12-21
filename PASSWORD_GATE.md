@@ -1,20 +1,21 @@
 # 访问密码门（Cloudflare Pages Functions）
 
 本 fork 增加了边缘密码验证：**验证通过前，任何文件（包括游戏资源）都无法访问**。
-实现位于 `web/functions/_middleware.js`，由 Cloudflare Pages 在边缘节点执行，不是前端 JS 弹窗，无法通过查看源码或直接抓资源绕过。
+实现位于仓库根的 `functions/_middleware.js`，由 Cloudflare Pages 在边缘节点执行，不是前端 JS 弹窗，无法通过查看源码或直接抓资源绕过。
 
-> 位置说明：本站把 **Root directory（高级设置 → 路径）设为 `/web`**，即项目根 = `web/`。
-> Pages Functions 要求 `/functions` 位于项目根，所以中间件放在 `web/functions/`（而不是仓库根的 `functions/`）。
+> 位置说明：**Root directory（高级设置 → 路径）设为 `/`（仓库根）**。
+> Pages Functions 要求 `/functions` 位于项目根（即路径所指目录），且不能放进静态输出目录里。
+> 部署命令 `npx wrangler pages deploy web` 只把 `web/` 作为静态内容上传，`functions/` 在仓库根被自动编译为边缘中间件。
 
 ## 部署步骤
 
 1. Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git，选择本仓库。
-2. 构建设置（新版 UI 字段）：
+2. 构建设置（新版 UI 字段，部署/预览命令为必填）：
    - Framework preset：**None**
    - 构建命令（Build command）：**`exit 0`**（静态站无需构建；官方建议用 `exit 0` 以启用 Pages Functions）
-   - 部署命令（Deploy command）：**留空**
-   - 预览命令（Preview command）：**留空**
-   - 高级设置 → 路径（Root directory / Path）：**`/web`**
+   - 部署命令（Deploy command）：**`npx wrangler pages deploy web`**
+   - 预览命令（Preview command）：**`npx wrangler pages deploy web`**
+   - 高级设置 → 路径（Root directory / Path）：**`/`**
    - 使用 Cloudflare Access 保护：**关闭**（本站用自带密码门，无需再叠 Access）
 3. 部署后在 Settings → Variables and Secrets（环境变量）为 **Production** 添加：
    - 变量名：`SITE_PASSWORD`
