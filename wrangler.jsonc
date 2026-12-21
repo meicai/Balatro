@@ -1,0 +1,14 @@
+{
+  // Cloudflare Worker（Static Assets）配置。部署命令 npx wrangler deploy 读取本文件。
+  // name 必须与已部署的 Worker 一致（balatro.meicai1990.workers.dev → name=balatro）。
+  "name": "balatro",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-01-01",
+  "assets": {
+    // 只把 web/ 作为静态内容上传；仓库根其余目录不会公开。
+    "directory": "./web",
+    "binding": "ASSETS",
+    // 关键：每个请求先过 src/worker.js 的密码门，验证通过才 env.ASSETS.fetch 放行。
+    "run_worker_first": true
+  }
+}

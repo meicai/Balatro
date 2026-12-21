@@ -1,8 +1,10 @@
-/* Cloudflare Pages Functions 边缘密码门 —— 拦截所有请求（含静态资源）。
- * 用法：本文件放在仓库根目录 functions/_middleware.js（与输出目录 web/ 同级）。
- * 在 Pages 项目 Settings → Environment variables 设置 SITE_PASSWORD（生产环境）。
- * 原理：验证通过后下发 HMAC-SHA256(密码, 固定串)  cookie；改密码即全员失效。
+/* Cloudflare Worker 边缘密码门（Static Assets + run_worker_first）。
+ * 用法：仓库根 wrangler.jsonc 指定 main=src/worker.js，assets.directory=./web，
+ *       binding=ASSETS，run_worker_first=true（每个请求先过本 Worker，再决定是否放行静态资源）。
+ * 在 Worker 的 Settings → Variables and Secrets 设置 SITE_PASSWORD（运行时 Secret）。
+ * 原理：验证通过后下发 HMAC-SHA256(密码, 固定串) cookie；改密码即全员失效。
  * 密码不进仓库、不进前端代码；未配置密码时整站 503，绝不裸奔。
+ * 验证通过前任何文件（含 /assets/*）都拿不到——不是前端弹窗，无法看源码绕过。
  */
 
 const COOKIE = 'balatro_gate';
@@ -65,40 +67,41 @@ function loginPage(error) {
     </form>`, 401);
 }
 
-export async function onRequest(context) {
-  const { request, env, next } = context;
-  const secret = env && env.SITE_PASSWORD;
-  if (!secret) {
-    return page('配置错误', '<h1>⚠️ 尚未配置密码</h1><p>请在 Pages 项目环境变量中设置 SITE_PASSWORD 后重新部署</p>', 503);
-  }
-
-  const token = await hmacHex(secret, 'balatro-gate-v1');
-
-  // 已持有效 cookie → 放行（静态资源同样经过这里）
-  if (getCookie(request, COOKIE) === token) return next();
-
-  // 提交密码
-  if (request.method === 'POST') {
-    let pw = '';
-    try {
-      const form = await request.formData();
-      pw = String(form.get('password') || '');
-    } catch (e) { /* 非表单提交按错误处理 */ }
-    // 比较哈希，避免明文比较的长度/时序泄漏
-    if (pw && (await sha256Hex(pw)) === (await sha256Hex(secret))) {
-      const url = new URL(request.url);
-      return new Response(null, {
-        status: 303,
-        headers: {
-          Location: url.pathname + url.search,
-          'Set-Cookie': `${COOKIE}=${token}; Path=/; Max-Age=${MAX_AGE}; HttpOnly; Secure; SameSite=Lax`,
-          'Cache-Control': 'no-store',
-        },
-      });
+export default {
+  async fetch(request, env) {
+    const secret = env && env.SITE_PASSWORD;
+    if (!secret) {
+      return page('配置错误', '<h1>⚠️ 尚未配置密码</h1><p>请在 Worker 的 Variables and Secrets 中设置 SITE_PASSWORD</p>', 503);
     }
-    return loginPage(true);
-  }
 
-  if (request.method === 'GET' || request.method === 'HEAD') return loginPage(false);
-  return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD, POST' } });
-}
+    const token = await hmacHex(secret, 'balatro-gate-v1');
+
+    // 已持有效 cookie → 放行，交回静态资源（静态资源同样经过这里）
+    if (getCookie(request, COOKIE) === token) return env.ASSETS.fetch(request);
+
+    // 提交密码
+    if (request.method === 'POST') {
+      let pw = '';
+      try {
+        const form = await request.formData();
+        pw = String(form.get('password') || '');
+      } catch (e) { /* 非表单提交按错误处理 */ }
+      // 比较哈希，避免明文比较的长度/时序泄漏
+      if (pw && (await sha256Hex(pw)) === (await sha256Hex(secret))) {
+        const url = new URL(request.url);
+        return new Response(null, {
+          status: 303,
+          headers: {
+            Location: url.pathname + url.search,
+            'Set-Cookie': `${COOKIE}=${token}; Path=/; Max-Age=${MAX_AGE}; HttpOnly; Secure; SameSite=Lax`,
+            'Cache-Control': 'no-store',
+          },
+        });
+      }
+      return loginPage(true);
+    }
+
+    if (request.method === 'GET' || request.method === 'HEAD') return loginPage(false);
+    return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD, POST' } });
+  },
+};
